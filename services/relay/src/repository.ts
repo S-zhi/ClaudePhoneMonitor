@@ -279,6 +279,12 @@ function applySessionEvent(
   }
   switch (event.event_type) {
     case "session_started":
+      // Adoption, reconnect rehydrate, and a delayed SessionStart hook must not
+      // clobber a session that is already open and possibly still working.
+      if (previous && !previous.ended) {
+        next.ended = false;
+        break;
+      }
       next.claude_state = "idle";
       next.ended = false;
       next.task_id = undefined;

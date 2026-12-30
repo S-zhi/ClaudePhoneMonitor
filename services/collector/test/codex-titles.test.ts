@@ -325,7 +325,7 @@ test("runtime title root follows configured sessions, environment override and e
       else process.env.COLLECTOR_CODEX_METADATA_DIR = scenario.environment;
       const runtime = await createCollectorRuntime({
         dataDir: path.join(f.root, `collector-${index}`), socketPath: path.join(f.root, `collector-${index}.sock`),
-        installationId: "native-title-runtime-fixture", relayUrl: "", watchCodex: true, watchUsage: false,
+        installationId: "native-title-runtime-fixture", relayUrl: "", watchCodex: true, watchClaude: false, watchUsage: false,
         sessionsRoot: f.sessionsRoot, codexMetadataRoot: scenario.option,
       });
       try {

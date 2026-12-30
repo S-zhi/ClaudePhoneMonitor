@@ -98,7 +98,7 @@ app.post("/device-test/control", async (request, reply) => {
 await app.listen({ host: config.host, port });
 runtime = await createCollectorRuntime({ dataDir, socketPath: join(root, "collector.sock"),
   installationId, relayUrl: `ws://127.0.0.1:${port}/ws/collector`, watchCodex: true,
-  watchUsage: false, sessionsRoot, codexMetadataRoot: root });
+  watchClaude: false, watchUsage: false, sessionsRoot, codexMetadataRoot: root });
 await waitFor(() => relay.stats().collector_connections === 1);
 console.log(JSON.stringify({ status: "ready", port, installation_id: installationId, source: "synthetic_rollouts" }));
 let closing = false;

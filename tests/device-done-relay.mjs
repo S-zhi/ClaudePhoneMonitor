@@ -122,7 +122,7 @@ try {
   token = relay.claimPairingResult(pairing.pairing_id, pairing.code, "issue27 isolated fixture").android_token;
   runtime = await createCollectorRuntime({ dataDir: join(root, "collector"), socketPath: join(root, "c.sock"),
     installationId, relayUrl: `ws://127.0.0.1:${port}/ws/collector`, relayToken: pairing.collector_token,
-    watchCodex: false, watchUsage: false });
+    watchCodex: false, watchClaude: false, watchUsage: false });
   await waitFor(() => relay.stats().collector_connections === 1);
   console.log(JSON.stringify({ status: "ready", port, installation_id: installationId,
     source: "synthetic_normalized_events", synthetic_long_task_ms: 300_001, reminder_clock: "real_device_monotonic" }));

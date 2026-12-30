@@ -282,6 +282,42 @@ class MonitorPresentationStateTest {
     }
 
     @Test
+    fun initialSnapshotAdoptsAlreadyWorkingSessionsWithoutWaitingForANewStart() {
+        val snapshot = MonitorEvent(
+            type = MonitorEventType.SNAPSHOT,
+            snapshot = MonitorSnapshot(
+                computerState = ComputerState.ONLINE,
+                claudeState = ClaudeState.WORKING,
+                lastSequence = 12,
+                sessions = listOf(SessionSummary("live-session", "Live task", ClaudeState.WORKING, 12)),
+                runningCount = 1,
+                sessionCount = 1,
+                activeTasks = listOf(ActiveTask("live-session", "task-live", "2026-10-07T00:50:00Z", 30_000L)),
+            ),
+        )
+        var state = reduce(MonitorPresentationState(), snapshot, 0L)
+        assertEquals(PetState.WORKING, state.baseState)
+        assertEquals(setOf("live-session"), state.workingSessionIds)
+        assertNull(MonitorPresentationReducer.stateChange(state, 0L))
+
+        val replay = MonitorPresentationReducer.reduce(state, snapshot, 500L)
+        assertTrue(replay.accepted)
+        assertEquals(PetState.WORKING, replay.state.baseState)
+        assertEquals(setOf("live-session"), replay.state.workingSessionIds)
+        assertNull(MonitorPresentationReducer.stateChange(replay.state, 500L))
+
+        state = reduce(replay.state, MonitorEvent(
+            type = MonitorEventType.EVENT,
+            name = MonitorEventName.TASK_STARTED,
+            sequence = 12,
+            sessionId = "live-session",
+            taskId = "task-live",
+        ), 800L)
+        assertEquals(PetState.WORKING, state.baseState)
+        assertNull(MonitorPresentationReducer.stateChange(state, 800L))
+    }
+
+    @Test
     fun reconnectSnapshotRestoresUnseenAuthoritativeCompletion() {
         var state = reduce(MonitorPresentationState(), MonitorEvent(type = MonitorEventType.DISCONNECTED), 0L)
         state = reduce(state, MonitorEvent(type = MonitorEventType.CONNECTED), 100L)

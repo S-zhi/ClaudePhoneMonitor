@@ -151,6 +151,7 @@ try {
       installationId,
       watchUsage: true,
       watchCodex: false,
+      watchClaude: false,
       approvalBridge: false,
       codexBinary: "codex",
       claudeProjectsRoot: path.join(home, ".claude", "projects"),
