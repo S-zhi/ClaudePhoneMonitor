@@ -15,7 +15,7 @@ function fixture() {
   for (const [role, token] of [["collector", collectorToken], ["android", androidToken]] as const) {
     repository.createDeviceToken({ role, token, installation_id: installationId, issued_at: now.toISOString() });
   }
-  const relay = new Relay({ repository, autoStart: false, now: () => now, config: { authMode: "paired" }, logger: new JsonLogger({ sink: () => undefined }) });
+  const relay = new Relay({ repository, autoStart: false, now: () => now, config: { authMode: "paired", bootstrapSecret: "bootstrap-secret-for-relay-tests-123456" }, logger: new JsonLogger({ sink: () => undefined }) });
   const connect = (gateway: "collector" | "android", token?: string) => {
     const messages: ServerMessage[] = [];
     const { connection_id: id } = relay.connect({ gateway, token, installation_id: installationId, transport: { send: (value) => messages.push(value) } });

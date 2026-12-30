@@ -9,6 +9,7 @@ test("an aborted invalid WebSocket upgrade leaves the relay healthy", async () =
     config: {
       host: "127.0.0.1",
       port: 0,
+      authMode: "development",
       bookkeepingIntervalMs: 60_000,
       heartbeatIntervalMs: 60_000,
     },

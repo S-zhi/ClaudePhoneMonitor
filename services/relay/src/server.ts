@@ -75,15 +75,15 @@ export function createRelayServer(options: RelayServerOptions = {}): {
   app: FastifyInstance;
   relay: Relay;
 } {
-  const config = loadConfig(undefined, options.config);
   const logger = options.logger ?? new JsonLogger();
   const relay =
     options.relay ??
     new Relay({
       ...(options.relayOptions ?? {}),
-      config,
+      config: loadConfig(undefined, options.config),
       logger,
     });
+  const config = relay.config;
   const app = Fastify({ logger: false });
 
   // Invalid upgrade paths use Fastify's HTTP fallback; the peer can reset that raw socket before its response completes.
@@ -134,10 +134,32 @@ export function createRelayServer(options: RelayServerOptions = {}): {
 
   app.get<{ Querystring: SnapshotQuery }>(
     "/v1/snapshot",
-    async (request) => ({
-      schema_version: RELAY_SCHEMA_VERSION,
-      snapshots: relay.snapshots(queryString(request.query.installation_id)),
-    }),
+    async (request, reply) => {
+      const authorization = request.headers.authorization ?? "";
+      const bearer = authorization.match(/^Bearer (.+)$/i)?.[1];
+      if (!bearer) return reply.code(401).send({ error: "unauthorized" });
+
+      const requestedInstallationId = queryString(request.query.installation_id);
+      if (config.bootstrapSecret && safeEqualText(bearer, config.bootstrapSecret)) {
+        if (!requestedInstallationId) {
+          return reply.code(400).send({ error: "installation_id_required" });
+        }
+        return {
+          schema_version: RELAY_SCHEMA_VERSION,
+          snapshots: relay.snapshots(requestedInstallationId),
+        };
+      }
+
+      const validation = relay.validateDeviceToken(bearer);
+      if (!validation) return reply.code(401).send({ error: "unauthorized" });
+      if (requestedInstallationId && requestedInstallationId !== validation.installation_id) {
+        return reply.code(403).send({ error: "forbidden" });
+      }
+      return {
+        schema_version: RELAY_SCHEMA_VERSION,
+        snapshots: relay.snapshots(validation.installation_id),
+      };
+    },
   );
 
   app.post<{ Body: PairingBody }>("/v1/pairing", async (request, reply) => {

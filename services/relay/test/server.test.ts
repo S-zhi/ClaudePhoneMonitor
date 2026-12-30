@@ -101,6 +101,7 @@ test("Fastify health, pairing, and WebSocket gateways are runnable", async () =>
     config: {
       host: "127.0.0.1",
       port: 0,
+      authMode: "development",
       bookkeepingIntervalMs: 60_000,
       heartbeatIntervalMs: 60_000,
     },
@@ -164,7 +165,7 @@ test("Fastify health, pairing, and WebSocket gateways are runnable", async () =>
 test("WebSocket clients receive snapshots but no presentation for stale or terminal task tails", async () => {
   const now = new Date("2026-10-02T00:00:01.000Z");
   const { app } = createRelayServer({
-    config: { host: "127.0.0.1", port: 0, bookkeepingIntervalMs: 60_000, heartbeatIntervalMs: 60_000 },
+    config: { host: "127.0.0.1", port: 0, authMode: "development", bookkeepingIntervalMs: 60_000, heartbeatIntervalMs: 60_000 },
     relayOptions: { autoStart: false, now: () => now },
   });
   let collector: TestClient | undefined;
