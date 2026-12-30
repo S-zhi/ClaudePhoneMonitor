@@ -52,8 +52,9 @@ for (const storage of ["memory", "sqlite"] as const) {
       assert.equal(row().waiting_reason, undefined);
       record("waiting", { tool_name: "ExitPlanMode", reason: "approval" }, "plan-1");
       record("tool_failed", { tool_name: "ExitPlanMode" }, "plan-1");
-      assert.equal(row().claude_state, "idle");
+      assert.equal(row().claude_state, "working");
       assert.equal(row().waiting_reason, undefined);
+      assert.equal(row().last_failure, undefined);
       record("waiting", { tool_name: "AskUserQuestion", reason: "question" }, "question-2");
       record("task_started", {}, undefined, "s1", "task-2");
       assert.equal(row().waiting_reason, undefined, "a clearly new task ends the old question wait");

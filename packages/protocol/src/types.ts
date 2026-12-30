@@ -2,6 +2,7 @@ import {
   CLAUDE_STATES,
   COMPUTER_STATES,
   EVENT_TYPES,
+  FAILURE_ERROR_CODES,
   MESSAGE_TYPES,
   MONITOR_STATUS,
   PROTOCOL_VERSION,
@@ -30,6 +31,7 @@ export type EventType = MonitorEventType;
 export type ComputerState = (typeof COMPUTER_STATES)[keyof typeof COMPUTER_STATES];
 export type ConnectionStatus = ComputerState;
 export type ClaudeState = (typeof CLAUDE_STATES)[keyof typeof CLAUDE_STATES];
+export type FailureErrorCode = (typeof FAILURE_ERROR_CODES)[keyof typeof FAILURE_ERROR_CODES];
 export type SessionKind = "main" | "subagent";
 export type WaitingReason = "permission" | "question" | "approval" | "input" | "unknown";
 export type ApprovalStatus = "pending" | "approved" | "denied" | "resolved" | "unknown";
@@ -59,7 +61,8 @@ export interface SafeEventPayload {
   readonly tool_name?: string;
   readonly duration_ms?: number;
   readonly exit_code?: number;
-  readonly error_code?: string;
+  readonly error_code?: FailureErrorCode;
+  readonly retry_after_sec?: number;
   readonly reason?: WaitingReason;
   readonly request_id?: string;
   readonly source?: ApprovalSource;
@@ -98,7 +101,8 @@ export interface EventPayloadByType {
   };
   readonly [EVENT_TYPES.TOOL_FAILED]: {
     readonly tool_name?: string;
-    readonly error_code?: string;
+    readonly error_code?: FailureErrorCode;
+    readonly retry_after_sec?: number;
     readonly duration_ms?: number;
     readonly exit_code?: number;
   };
@@ -127,7 +131,8 @@ export interface EventPayloadByType {
     readonly exit_code?: number;
   };
   readonly [EVENT_TYPES.TASK_FAILED]: {
-    readonly error_code?: string;
+    readonly error_code?: FailureErrorCode;
+    readonly retry_after_sec?: number;
     readonly duration_ms?: number;
     readonly exit_code?: number;
   };
@@ -167,9 +172,20 @@ export interface SnapshotActivity {
   readonly occurred_at: WireTimestamp;
 }
 
+/** Durable, privacy-safe failure retained independently of the transient ERROR overlay. */
+export interface LastFailure {
+  readonly error_code: FailureErrorCode;
+  readonly retry_after_sec?: number;
+  readonly occurred_at: WireTimestamp;
+  readonly sequence: SequenceNumber;
+  readonly task_id?: string;
+}
+
 export interface SessionSummary {
   /** Successful current task result, retained independently of reminder expiry. */
   readonly task_completed?: boolean;
+  /** Durable task failure; omitted after a new task, session restart/end, or TTL. */
+  readonly last_failure?: LastFailure;
   readonly session_kind?: SessionKind;
   readonly session_id: string;
   readonly title: string;

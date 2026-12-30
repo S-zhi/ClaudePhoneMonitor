@@ -17,6 +17,14 @@ export const EVENT_TYPES = [
 ] as const;
 
 export type SessionKind = "main" | "subagent";
+export type FailureErrorCode =
+  | "rate_limit"
+  | "quota_exceeded"
+  | "context_limit"
+  | "auth_error"
+  | "server_overloaded"
+  | "request_error"
+  | "unknown";
 
 export type EventType = (typeof EVENT_TYPES)[number];
 export type WaitingReason = "permission" | "question" | "approval" | "input" | "unknown";
@@ -50,6 +58,8 @@ export interface SafeEventPayload {
   tool_name?: string;
   duration_ms?: number;
   exit_code?: number;
+  error_code?: FailureErrorCode;
+  retry_after_sec?: number;
   reason?: WaitingReason;
   request_id?: string;
   source?: ApprovalSource;
@@ -258,7 +268,14 @@ export function isSafeEventPayload(value: unknown): value is SafeEventPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (!["tool_name", "duration_ms", "exit_code", "reason", "request_id", "source", "status", "can_respond", "expires_at"].includes(key)) return false;
+    if (!["tool_name", "duration_ms", "exit_code", "error_code", "retry_after_sec", "reason", "request_id", "source", "status", "can_respond", "expires_at"].includes(key)) return false;
+  }
+  if (record.error_code !== undefined && !["rate_limit", "quota_exceeded", "context_limit", "auth_error", "server_overloaded", "request_error", "unknown"].includes(String(record.error_code))) return false;
+  if (
+    record.retry_after_sec !== undefined &&
+    (typeof record.retry_after_sec !== "number" || !Number.isInteger(record.retry_after_sec) || record.retry_after_sec < 0 || record.retry_after_sec > 604_800)
+  ) {
+    return false;
   }
   if (record.tool_name !== undefined && typeof record.tool_name !== "string") return false;
   if (record.reason !== undefined && !isWaitingReason(record.reason)) return false;

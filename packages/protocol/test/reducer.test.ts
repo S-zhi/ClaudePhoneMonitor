@@ -53,8 +53,16 @@ test("classifies canonical activity events", () => {
     MONITOR_STATUS.FINISH,
   );
   assert.equal(
-    classifyEvent(event(EVENT_TYPES.TASK_FAILED, { error_code: "E_FAIL" }, 5)).status,
+    classifyEvent(event(EVENT_TYPES.TASK_FAILED, { error_code: "unknown" }, 5)).status,
     MONITOR_STATUS.ERROR,
+  );
+  assert.equal(
+    classifyEvent(event(EVENT_TYPES.TOOL_FAILED, { error_code: "unknown" }, 6)).status,
+    MONITOR_STATUS.ERROR,
+  );
+  assert.equal(
+    classifyEvent(event(EVENT_TYPES.TOOL_FAILED, { error_code: "unknown" }, 6)).base_status,
+    MONITOR_STATUS.WORKING,
   );
 });
 
@@ -146,7 +154,7 @@ test("shows FINISH for 5000ms and then returns to the durable base", () => {
 test("shows ERROR for 10000ms, and error is not hidden by a finish flash", () => {
   let state = monitorReducer(createInitialMonitorState(), {
     type: "event",
-    event: event(EVENT_TYPES.TASK_FAILED, { error_code: "E_FAIL" }, 1, 20_000),
+    event: event(EVENT_TYPES.TASK_FAILED, { error_code: "unknown" }, 1, 20_000),
   });
   assert.equal(effectiveMonitorStatus(state, 20_000), MONITOR_STATUS.ERROR);
   assert.equal(transientRemainingMs(state, 20_000), ERROR_DURATION_MS);
@@ -160,6 +168,21 @@ test("shows ERROR for 10000ms, and error is not hidden by a finish flash", () =>
 
   state = monitorReducer(state, { type: "tick", at: 30_000 });
   assert.equal(effectiveMonitorStatus(state, 30_000), MONITOR_STATUS.IDLE);
+});
+
+test("tool_failed keeps WORKING after the transient ERROR overlay expires", () => {
+  let state = monitorReducer(createInitialMonitorState(), {
+    type: "event",
+    event: event(EVENT_TYPES.TASK_STARTED, {}, 1, 1_000),
+  });
+  state = monitorReducer(state, {
+    type: "event",
+    event: event(EVENT_TYPES.TOOL_FAILED, { tool_name: "Bash", error_code: "unknown" }, 2, 2_000),
+  });
+  assert.equal(state.base_status, MONITOR_STATUS.WORKING);
+  assert.equal(effectiveMonitorStatus(state, 2_000), MONITOR_STATUS.ERROR);
+  state = monitorReducer(state, { type: "tick", at: 12_000 });
+  assert.equal(effectiveMonitorStatus(state, 12_000), MONITOR_STATUS.WORKING);
 });
 
 test("OFFLINE always wins over an active transient overlay", () => {

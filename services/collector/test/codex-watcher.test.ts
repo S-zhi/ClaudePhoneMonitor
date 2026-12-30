@@ -60,7 +60,7 @@ async function fixture(t: test.TestContext) {
   return { root, sessionsRoot, checkpointFile, events, options };
 }
 
-test("Codex lifecycle parser is strict and maps only exact server_overloaded", () => {
+test("Codex lifecycle parser maps typed error enums and never reads error text", () => {
   assert.equal(parseCodexLifecycleLine(row("event_msg", { type: "task_started", turn_id: TURN_1 }), Date.now(), "a".repeat(64))?.kind, "task_started");
   const recognized = parseCodexLifecycleLine(row("event_msg", {
     type: "task_complete", turn_id: TURN_1,
@@ -68,6 +68,10 @@ test("Codex lifecycle parser is strict and maps only exact server_overloaded", (
   }), Date.now(), "a".repeat(64));
   assert.equal(recognized?.kind, "task_complete");
   assert.equal(recognized && recognized.kind === "task_complete" ? recognized.errorKind : undefined, "server_overloaded");
+  const quota = parseCodexLifecycleLine(row("event_msg", {
+    type: "task_complete", turn_id: TURN_1, error: { codex_error_info: "usage_limit_exceeded", message: "PRIVATE" },
+  }), Date.now(), "a".repeat(64));
+  assert.equal(quota && quota.kind === "task_complete" ? quota.errorKind : undefined, "quota_exceeded");
   const unknown = parseCodexLifecycleLine(row("event_msg", {
     type: "task_complete", turn_id: TURN_1, error: { codex_error_info: "other", message: "PRIVATE" },
   }), Date.now(), "a".repeat(64));
@@ -352,17 +356,20 @@ test("new rollout is live; successful finish, neutral unknown errors, known erro
 
   await fs.appendFile(active, `${start(TURN_2, 5)}\n${complete(TURN_2, { codex_error_info: "other", message: "PRIVATE_ERROR" }, 6)}\n`);
   await watcher.pollOnce();
-  assert.deepEqual(f.events.slice(-2).map((event) => event.event_type), ["task_started", "session_ended"]);
+  assert.deepEqual(f.events.slice(-2).map((event) => event.event_type), ["task_started", "task_failed"]);
+  assert.equal((f.events.at(-1)?.payload as { error_code?: string } | undefined)?.error_code, "unknown");
 
   const turn3 = "018f1f5e-7b2c-7abc-8def-0123456789ae";
   await fs.appendFile(active, `${start(turn3, 7)}\n${complete(turn3, { codex_error_info: "server_overloaded", message: "PRIVATE_ERROR" }, 8)}\n`);
   await watcher.pollOnce();
   assert.deepEqual(f.events.slice(-3).map((event) => event.event_type), ["session_started", "task_started", "task_failed"]);
+  assert.equal((f.events.at(-1)?.payload as { error_code?: string } | undefined)?.error_code, "server_overloaded");
 
   const turn4 = "018f1f5e-7b2c-7abc-8def-0123456789af";
   await fs.appendFile(active, `${start(turn4, 9)}\n${row("event_msg", { type: "turn_aborted", turn_id: turn4 }, 10)}\n`);
   await watcher.pollOnce();
   assert.deepEqual(f.events.slice(-3).map((event) => event.event_type), ["session_started", "task_started", "session_ended"]);
+  assert.equal((f.events.at(-1)?.payload as { error_code?: string } | undefined)?.error_code, undefined);
   assert.equal(JSON.stringify(f.events).includes("PRIVATE_ERROR"), false);
   assert.equal(JSON.stringify(f.events).includes("PRIVATE_MESSAGE"), false);
   await watcher.stop();
