@@ -109,9 +109,8 @@ The observed desktop app version is 26.930.61225 with embedded runtime 0.160.0;
 the standalone CLI binary is 0.159.3. These are distinct execution forms and
 version values. The local JSONL
 format can change across releases. The watcher reports new turns as WORKING,
-verified normal completion as FINISH, and only the exact verified
-`server_overloaded` error enum as ERROR. Aborts and unknown errors reset to a
-neutral state. It does not infer WAITING from a pause or claim complete tool and
+verified normal completion as FINISH, and typed Codex errors as `task_failed`
+with an allowlisted `error_code`. Aborts reset to a neutral state. It does not infer WAITING from a pause or claim complete tool and
 approval visibility.
 
 Collector stderr uses fixed diagnostic code identifiers only. For

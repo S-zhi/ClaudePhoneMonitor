@@ -122,9 +122,11 @@ The verified versions were Codex Desktop app 26.930.61225 with embedded runtime
 and version values and should not be reported as one version. Codex's local JSONL
 record shape is version-dependent and may change. The watcher uses only the
 documented-in-this-version lifecycle projection: new turns become WORKING,
-verified normal completion becomes FINISH, and only the exact verified
-`server_overloaded` enum becomes ERROR. An abort, unknown error, or stale active
-turn returns to a neutral state. It does not infer WAITING from inactivity or
+verified normal completion becomes FINISH, and typed Codex errors become
+`task_failed` with an allowlisted `error_code` (`server_overloaded`,
+`quota_exceeded`, `rate_limit`, `context_limit`, `auth_error`, `request_error`,
+or `unknown`). An abort (`turn_aborted`) or stale active turn returns to a
+neutral `session_ended` state and does not write a failure. It does not infer WAITING from inactivity or
 claim visibility into every tool/approval event. The watcher treats a session
 as stale after 30 minutes without source-file growth or modification; this
 only emits a neutral `session_ended`, never a completion, error, or WAITING
@@ -145,4 +147,4 @@ The exact launchd template is in `launchd/com.claude.phone-monitor.collector.pli
 
 ## Privacy boundary
 
-The normalizer is an allowlist. It retains only canonical lifecycle metadata, safe tool names, bounded duration/exit code, waiting reason, safe IDs, and timestamps. Claude transcript adoption uses the same allowlist: only session/task IDs, timestamps, lifecycle discriminators, safe tool names, and waiting reasons are retained. On `SessionStart`, it may also retain Claude's explicit `session_title` after rejecting paths, URLs, control characters, credential-like values, and titles longer than 64 characters. `prompt_id` is used as `task_id` only when an explicit `task_id` is absent. Claude identifiers outside the reserved `codex:` namespace remain unchanged; a collision is replaced with a stable SHA-256 namespaced ID. Codex session/task IDs use that reserved namespace and hashed source identities. Prompt text, assistant messages, tool input/result, command arguments, paths, stdout/stderr, secrets and unknown fields are discarded before the local outbox.
+The normalizer is an allowlist. It retains only canonical lifecycle metadata, safe tool names, bounded duration/exit code, allowlisted `error_code` / `retry_after_sec`, waiting reason, safe IDs, and timestamps. Claude transcript adoption uses the same allowlist: only session/task IDs, timestamps, lifecycle discriminators, safe tool names, and waiting reasons are retained. Claude `StopFailure` enums are mapped in the hook adapter and preserved on the collector pass; raw error text is discarded immediately. On `SessionStart`, it may also retain Claude's explicit `session_title` after rejecting paths, URLs, control characters, credential-like values, and titles longer than 64 characters. `prompt_id` is used as `task_id` only when an explicit `task_id` is absent. Claude identifiers outside the reserved `codex:` namespace remain unchanged; a collision is replaced with a stable SHA-256 namespaced ID. Codex session/task IDs use that reserved namespace and hashed source identities. Prompt text, assistant messages, tool input/result, command arguments, paths, stdout/stderr, secrets and unknown fields are discarded before the local outbox.

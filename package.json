@@ -25,7 +25,7 @@
     "lint": "eslint .",
     "build": "node scripts/ci/build.mjs",
     "test:unit": "npm run test:protocol && npm run test:collector && npm run test:relay",
-    "test:integration": "node --test tests/monitor-mvp-harness.test.mjs && npm run test:codex-monitor && npm run test:claude-monitor && npm run test:usage-monitor",
+    "test:integration": "node --test tests/monitor-mvp-harness.test.mjs && npm run test:codex-monitor && npm run test:claude-monitor && npm run test:usage-monitor && node --import ./services/collector/node_modules/tsx/dist/loader.mjs --test tests/failure-contract.test.mjs",
     "test:helpers": "bash skills/claude-monitor/tests/test_scripts.sh",
     "test:github": "python3 -m unittest discover -s .github/tests -p \"test_*.py\"",
     "test:live": "npm run build && node scripts/ci/relay-smoke.mjs",

@@ -423,6 +423,34 @@ test("classification metadata requires a known identity, valid kind and empty pa
 });
 
 
+test("failure payloads accept only the allowlisted error_code enum and bounded retry_after_sec", () => {
+  assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TASK_FAILED, { error_code: "rate_limit", retry_after_sec: 30 })).success, true);
+  assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TOOL_FAILED, { tool_name: "Bash", error_code: "unknown" })).success, true);
+  for (const error_code of ["E_FAIL", "API Error: Rate limit reached", "billing_error", ""]) {
+    assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TASK_FAILED, { error_code } as never)).success, false, error_code);
+  }
+  assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TASK_FAILED, { retry_after_sec: -1 })).success, false);
+  assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TASK_FAILED, { retry_after_sec: 604_801 })).success, false);
+  assert.equal(validateEventEnvelope(makeEvent(EVENT_TYPES.TASK_FAILED, { error_code: "rate_limit", error: "secret" } as never)).success, false);
+});
+
+test("durable last_failure is an optional allowlisted session object", () => {
+  const row = { session_id: "failed", title: "Release", claude_state: "idle" as const, last_activity_sequence: 4 };
+  const last_failure = {
+    error_code: "server_overloaded" as const,
+    retry_after_sec: 15,
+    occurred_at: "2026-10-07T00:00:00.000Z",
+    sequence: 4,
+    task_id: "task-1",
+  };
+  assert.equal(validateSnapshot({ ...snapshot, sessions: [{ ...row, last_failure }] }).success, true);
+  assert.equal(validateSnapshot({ ...snapshot, sessions: [row] }).success, true);
+  assert.equal(validateSnapshot({ ...snapshot, claude_state: "failed" as never }).success, false);
+  assert.equal(validateSnapshot({ ...snapshot, sessions: [{ ...row, last_failure: { ...last_failure, error_code: "billing_error" } }] } as never).success, false);
+  assert.equal(validateSnapshot({ ...snapshot, sessions: [{ ...row, last_failure: { ...last_failure, message: "private" } }] } as never).success, false);
+  assert.equal(validateSnapshot({ ...snapshot, sessions: [{ ...row, claude_state: "error" }] } as never).success, false);
+});
+
 test("durable task completion is an optional boolean session field", () => {
   const row = { session_id: "done", title: "Release", claude_state: "idle", last_activity_sequence: 4 };
   for (const task_completed of [true, false]) {

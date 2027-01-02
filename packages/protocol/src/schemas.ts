@@ -2,6 +2,8 @@ import {
   CLAUDE_STATES,
   COMPUTER_STATES,
   EVENT_TYPES,
+  FAILURE_ERROR_CODE_VALUES,
+  MAX_RETRY_AFTER_SEC,
   MESSAGE_TYPES,
   PROTOCOL_VERSION,
 } from "./constants.js";
@@ -65,6 +67,22 @@ const nonNegativeIntegerSchema: JsonSchema = {
   minimum: 0,
   maximum: Number.MAX_SAFE_INTEGER,
 };
+const failureErrorCodeSchema: JsonSchema = { enum: [...FAILURE_ERROR_CODE_VALUES] };
+const retryAfterSecSchema: JsonSchema = {
+  type: "integer",
+  minimum: 0,
+  maximum: MAX_RETRY_AFTER_SEC,
+};
+const lastFailureSchema: JsonSchema = strictObject(
+  {
+    error_code: failureErrorCodeSchema,
+    retry_after_sec: retryAfterSecSchema,
+    occurred_at: wireTimestampSchema,
+    sequence: sequenceSchema,
+    task_id: idSchema,
+  },
+  ["error_code", "occurred_at", "sequence"],
+);
 const nullableCountSchema: JsonSchema = {
   oneOf: [nonNegativeIntegerSchema, { type: "null" }],
 };
@@ -175,7 +193,8 @@ const payloadSchemas: Record<MonitorEventType, JsonSchema> = {
   }),
   [EVENT_TYPES.TOOL_FAILED]: strictObject({
     tool_name: { ...idSchema, maxLength: 128 },
-    error_code: { ...idSchema, maxLength: 128 },
+    error_code: failureErrorCodeSchema,
+    retry_after_sec: retryAfterSecSchema,
     duration_ms: { ...sequenceSchema, maximum: 86_400_000 },
     exit_code: { type: "integer", minimum: -255, maximum: 255 },
   }),
@@ -192,7 +211,8 @@ const payloadSchemas: Record<MonitorEventType, JsonSchema> = {
     exit_code: { type: "integer", minimum: -255, maximum: 255 },
   }),
   [EVENT_TYPES.TASK_FAILED]: strictObject({
-    error_code: { ...idSchema, maxLength: 128 },
+    error_code: failureErrorCodeSchema,
+    retry_after_sec: retryAfterSecSchema,
     duration_ms: { ...sequenceSchema, maximum: 86_400_000 },
     exit_code: { type: "integer", minimum: -255, maximum: 255 },
   }),
@@ -288,6 +308,7 @@ export const SNAPSHOT_SCHEMA: JsonSchema = {
             session_kind: { enum: ["main", "subagent"] },
             claude_state: { enum: ["idle", "working", "waiting"] },
             task_completed: { type: "boolean" },
+            last_failure: lastFailureSchema,
             waiting_reason: { enum: ["permission", "question", "approval", "input"] },
             last_activity_sequence: sequenceSchema,
           },

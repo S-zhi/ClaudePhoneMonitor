@@ -12,6 +12,7 @@ import type {
   InstallationState,
   SessionSummary,
   SessionKind,
+  LastFailure,
   RecentCompletion,
   PairingCreateInput,
   PairingRecord,
@@ -24,7 +25,7 @@ import type {
   ApprovalSummary,
   BlockingWaitingReason,
 } from "./types.js";
-import { isConnectionStatus } from "./types.js";
+import { isConnectionStatus, isFailureErrorCode, isRetryAfterSec, LAST_FAILURE_TTL_MS } from "./types.js";
 
 export interface RecordEventResult {
   stored: StoredEvent;
@@ -133,6 +134,7 @@ interface SessionState {
   /** Task completion is terminal until a newer task starts, even after recent_completion expires. */
   terminalTask?: boolean;
   completion?: RecentCompletion;
+  last_failure?: LastFailure;
 }
 
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
@@ -178,6 +180,26 @@ function eventWithTaskDuration(previous: SessionState | undefined, event: EventE
   delete payload.duration_ms;
   if (duration !== undefined) payload.duration_ms = duration;
   return { ...event, payload };
+}
+
+function lastFailureFromEvent(event: EventEnvelope, taskId: string | undefined): LastFailure {
+  const payload = event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+    ? event.payload as Record<string, unknown> : {};
+  return {
+    error_code: isFailureErrorCode(payload.error_code) ? payload.error_code : "unknown",
+    ...(isRetryAfterSec(payload.retry_after_sec) ? { retry_after_sec: payload.retry_after_sec } : {}),
+    occurred_at: event.occurred_at,
+    sequence: event.sequence,
+    ...(taskId ? { task_id: taskId } : {}),
+  };
+}
+
+function visibleLastFailure(record: SessionState, nowMs: number): LastFailure | undefined {
+  const failure = record.last_failure;
+  if (!failure) return undefined;
+  const occurred = Date.parse(failure.occurred_at);
+  if (!Number.isFinite(occurred) || !Number.isFinite(nowMs) || nowMs - occurred > LAST_FAILURE_TTL_MS) return undefined;
+  return failure;
 }
 
 function sessionDisplayName(record: SessionState): string {
@@ -291,6 +313,7 @@ function applySessionEvent(
       next.task_started_at = undefined;
       next.terminalTask = false;
       next.completion = undefined;
+      next.last_failure = undefined;
       break;
     case "task_started":
       next.claude_state = "working";
@@ -301,11 +324,13 @@ function applySessionEvent(
       next.task_id = event.task_id;
       next.terminalTask = false;
       next.completion = undefined;
+      next.last_failure = undefined;
       break;
     case "tool_started":
       if (event.task_id && next.task_id && event.task_id !== next.task_id) break;
       if (next.terminalTask ?? Boolean(next.completion)) break;
       next.claude_state = "working";
+      next.last_failure = undefined;
       break;
     case "waiting":
       next.claude_state = "waiting";
@@ -341,8 +366,10 @@ function applySessionEvent(
             display_name: sessionDisplayName(next),
             ...(duration !== undefined ? { duration_ms: duration } : {}),
           };
+          next.last_failure = undefined;
         } else {
           next.completion = undefined;
+          next.last_failure = lastFailureFromEvent(event, completedTaskId);
         }
       }
       break;
@@ -352,10 +379,12 @@ function applySessionEvent(
       next.claude_state = "idle";
       next.task_id = undefined;
       next.task_started_at = undefined;
+      next.last_failure = undefined;
       break;
     case "tool_failed":
       if (event.task_id && next.task_id && event.task_id !== next.task_id) break;
-      next.claude_state = "idle";
+      if (next.terminalTask ?? Boolean(next.completion)) break;
+      next.claude_state = "working";
       break;
   }
   return next;
@@ -393,6 +422,7 @@ function aggregatedState(
       title: sessionDisplayName(record),
       claude_state: record.claude_state,
       task_completed: record.claude_state === "idle" && Boolean(record.completion) && (record.terminalTask ?? true),
+      ...(visibleLastFailure(record, nowMs) ? { last_failure: visibleLastFailure(record, nowMs) } : {}),
       ...(record.claude_state === "waiting" && ["permission", "question", "approval", "input"].includes(String(record.waiting_reason))
         ? { waiting_reason: record.waiting_reason } : {}),
       last_activity_sequence: record.last_activity_sequence ?? record.last_sequence,
@@ -470,9 +500,8 @@ function stateForEvent(eventType: EventEnvelope["event_type"], previous: ClaudeS
     case "session_ended":
       return "idle";
     case "tool_finished":
-      return "working";
     case "tool_failed":
-      return "idle";
+      return "working";
     default:
       return previous;
   }

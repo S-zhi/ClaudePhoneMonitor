@@ -67,7 +67,7 @@ export function classifyEventType(event_type: MonitorEventType): ActivityClassif
         overlay: null,
       };
     case EVENT_TYPES.TOOL_FAILED:
-      return errorClassification(MONITOR_STATUS.IDLE);
+      return errorClassification(MONITOR_STATUS.WORKING);
     case EVENT_TYPES.TASK_FINISHED:
       return finishClassification();
     case EVENT_TYPES.TASK_FAILED:

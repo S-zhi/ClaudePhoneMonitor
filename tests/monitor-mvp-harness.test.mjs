@@ -150,10 +150,14 @@ function applyEvent(snapshot, event) {
       break;
     case "task_finished":
     case "task_failed":
+      next.computer_state = "online";
+      next.claude_state = "idle";
+      next.activity = event.event_type;
+      break;
     case "tool_finished":
     case "tool_failed":
       next.computer_state = "online";
-      next.claude_state = "idle";
+      next.claude_state = "working";
       next.activity = event.event_type;
       break;
     case "heartbeat":
@@ -619,7 +623,7 @@ test("end-to-end event -> relay -> subscriber drives snapshot state transitions"
   );
   assert.equal(snapshotAt(2).claude_state, "working");
   assert.equal(snapshotAt(3).claude_state, "working");
-  assert.equal(snapshotAt(4).claude_state, "idle");
+  assert.equal(snapshotAt(4).claude_state, "working");
   assert.equal(snapshotAt(5).claude_state, "waiting");
   assert.equal(snapshotAt(6).claude_state, "idle");
   assert.equal(snapshotAt(10).computer_state, "offline");
