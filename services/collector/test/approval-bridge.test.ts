@@ -26,7 +26,7 @@ async function fixture(holdMs?: number) {
   const installationId = "approval-test-install";
   const logs: string[] = [];
   const server = createRelayServer({
-    config: { authMode: "paired", heartbeatIntervalMs: 60_000, bookkeepingIntervalMs: 60_000 },
+    config: { authMode: "paired", bootstrapSecret: "bootstrap-secret-for-relay-tests-123456", heartbeatIntervalMs: 60_000, bookkeepingIntervalMs: 60_000 },
     relayOptions: { repository: new InMemoryRelayRepository(), autoStart: false },
     logger: new JsonLogger({ sink: (line) => logs.push(line) }),
   });

@@ -21,7 +21,7 @@ const dbPath = join(root, "relay.sqlite");
 const socketPath = join(root, "c.sock");
 const logger = new JsonLogger({ sink: () => undefined });
 const { app, relay } = createRelayServer({
-  config: { host: "127.0.0.1", port: requestedPort, authMode: "paired", databasePath: dbPath,
+  config: { host: "127.0.0.1", port: requestedPort, authMode: "paired", bootstrapSecret: "bootstrap-secret-for-device-fixture-123456", databasePath: dbPath,
     heartbeatIntervalMs: 10_000, staleAfterMs: 120_000, offlineAfterMs: 240_000, bookkeepingIntervalMs: 1000 },
   logger,
 });

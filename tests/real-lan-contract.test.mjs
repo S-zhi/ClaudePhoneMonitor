@@ -475,6 +475,58 @@ test(
     assert.notEqual(claim.android_token, pairing.code);
     assert.equal(new URL(claim.ws_url).searchParams.has("token"), false);
 
+    const unauthenticatedSnapshot = await requestJson(`${relayHttpUrl}/v1/snapshot`);
+    assert.equal(unauthenticatedSnapshot.response.status, 401, unauthenticatedSnapshot.raw);
+    assert.equal(JSON.stringify(unauthenticatedSnapshot.body ?? {}).includes(BOOTSTRAP_SECRET), false);
+    assert.equal(JSON.stringify(unauthenticatedSnapshot.body ?? {}).includes(claim.android_token), false);
+
+    const invalidSnapshot = await requestJson(`${relayHttpUrl}/v1/snapshot`, {
+      headers: { authorization: "Bearer invalid-snapshot-token" },
+    });
+    assert.equal(invalidSnapshot.response.status, 401, invalidSnapshot.raw);
+
+    const otherInstallationId = `real-lan-other-${randomUUID()}`;
+    const otherPairing = await requestJson(`${relayHttpUrl}/v1/pairing`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${BOOTSTRAP_SECRET}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ installation_id: otherInstallationId, relay_url: relayHttpUrl }),
+    });
+    assert.equal(otherPairing.response.status, 201, otherPairing.raw);
+
+    const scopedSnapshot = await requestJson(`${relayHttpUrl}/v1/snapshot`, {
+      headers: { authorization: `Bearer ${claim.android_token}` },
+    });
+    assert.equal(scopedSnapshot.response.status, 200, scopedSnapshot.raw);
+    assert.equal(Array.isArray(scopedSnapshot.body?.snapshots), true);
+    assert.deepEqual(
+      scopedSnapshot.body.snapshots.map((snapshot) => snapshot.installation_id),
+      [installationId],
+    );
+
+    const mismatchedSnapshot = await requestJson(
+      `${relayHttpUrl}/v1/snapshot?installation_id=${encodeURIComponent(otherInstallationId)}`,
+      { headers: { authorization: `Bearer ${claim.android_token}` } },
+    );
+    assert.equal(mismatchedSnapshot.response.status, 403, mismatchedSnapshot.raw);
+
+    const unscopedBootstrapSnapshot = await requestJson(`${relayHttpUrl}/v1/snapshot`, {
+      headers: { authorization: `Bearer ${BOOTSTRAP_SECRET}` },
+    });
+    assert.equal(unscopedBootstrapSnapshot.response.status, 400, unscopedBootstrapSnapshot.raw);
+
+    const bootstrapSnapshot = await requestJson(
+      `${relayHttpUrl}/v1/snapshot?installation_id=${encodeURIComponent(installationId)}`,
+      { headers: { authorization: `Bearer ${BOOTSTRAP_SECRET}` } },
+    );
+    assert.equal(bootstrapSnapshot.response.status, 200, bootstrapSnapshot.raw);
+    assert.deepEqual(
+      bootstrapSnapshot.body.snapshots.map((snapshot) => snapshot.installation_id),
+      [installationId],
+    );
+
     const reused = await requestJson(
       `${relayHttpUrl}/v1/pairing/${encodeURIComponent(pairing.pairing_id)}/claim`,
       {

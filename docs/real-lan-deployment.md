@@ -210,7 +210,8 @@ flow:
 - authenticated collector event -> relay snapshot -> Android subscriber;
 - redaction at the Android boundary;
 - Android disconnect, event accumulation, reconnect, and resume;
-- rejection of a role-mismatched token on each WebSocket gateway.
+- rejection of a role-mismatched token on each WebSocket gateway;
+- authenticated, installation-scoped `GET /v1/snapshot` access, including rejection of unauthenticated snapshot reads.
 
 The test is a contract gate, not a replacement for exercising the actual Android
 APK. It does not silently fall back to the old unauthenticated development relay:

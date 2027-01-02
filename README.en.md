@@ -75,7 +75,7 @@ Real deployments should use a persistent database and a bootstrap secret:
 | `RELAY_HOST` | `0.0.0.0` | Relay HTTP/WebSocket bind address |
 | `RELAY_PORT` / `PORT` | `8787` | Relay port |
 | `RELAY_PUBLIC_URL` | unset (Relay default) | Mac LAN HTTP address written into the QR; the launcher fills it when unset |
-| `RELAY_BOOTSTRAP_SECRET` | unset | Bearer used to create a real pairing; never commit it |
+| `RELAY_BOOTSTRAP_SECRET` | unset | Required to start Relay and to create a real pairing; never commit it. Local tests may set `RELAY_AUTH_MODE=development` instead |
 | `RELAY_DB_PATH` | unset (Relay default) | SQLite path; the launcher falls back to `~/.claude-phone-monitor/relay.sqlite` when unset, while manual starts should set it explicitly |
 | `CLAUDE_PHONE_MONITOR_HOME` | `~/.claude-phone-monitor` | Pairing, logs, Usage preference, and local state directory |
 | `COLLECTOR_WATCH_CODEX` | `0` | Enable read-only Codex session monitoring for this launch |

@@ -94,7 +94,7 @@ async function fixture() {
   await chmod(socketPath, 0o600);
   const repository = new InMemoryRelayRepository();
   const logs: string[] = [];
-  const server = createRelayServer({ config: { authMode: "paired", heartbeatIntervalMs: 60_000, bookkeepingIntervalMs: 60_000 },
+  const server = createRelayServer({ config: { authMode: "paired", bootstrapSecret: "bootstrap-secret-for-relay-tests-123456", heartbeatIntervalMs: 60_000, bookkeepingIntervalMs: 60_000 },
     relayOptions: { repository, autoStart: false }, logger: new JsonLogger({ sink: (line) => logs.push(line) }) });
   await server.app.listen({ host: "127.0.0.1", port: 0 });
   const address = server.app.server.address();
