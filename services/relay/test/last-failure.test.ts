@@ -103,7 +103,11 @@ for (const storage of ["memory", "sqlite"] as const) {
 }
 
 test("relay ingress rejects invalid error_code values and reconnect snapshots replay last_failure", () => {
-  const relay = new Relay({ autoStart: false, now: () => new Date("2026-10-02T00:00:05.000Z") });
+  const relay = new Relay({
+    autoStart: false,
+    now: () => new Date("2026-10-02T00:00:05.000Z"),
+    config: { authMode: "development" },
+  });
   const collectorMessages = messages();
   const phoneMessages = messages();
   const collector = relay.connect({

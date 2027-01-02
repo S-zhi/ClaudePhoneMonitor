@@ -33,7 +33,11 @@ test("two-pass Claude StopFailure stays wire-safe through protocol validation an
   assert.equal(JSON.stringify(envelope).includes("API Error"), false);
   assert.equal(JSON.stringify(envelope).includes("/Users/alice"), false);
 
-  const relay = new Relay({ autoStart: false, now: () => new Date("2026-10-02T00:00:01.000Z") });
+  const relay = new Relay({
+    autoStart: false,
+    now: () => new Date("2026-10-02T00:00:01.000Z"),
+    config: { authMode: "development" },
+  });
   const collector = relay.connect({ gateway: "collector", installation_id: "install-1", transport: { send() {} } });
   try {
     relay.receive(collector.connection_id, JSON.stringify({
