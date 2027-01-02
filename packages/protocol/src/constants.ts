@@ -70,6 +70,28 @@ export const CLAUDE_STATES = {
   WAITING: "waiting",
 } as const;
 
+/**
+ * Allowlisted failure codes that may cross the monitor protocol boundary.
+ * Raw upstream error text, stack traces, prompts, and secrets never map here.
+ */
+export const FAILURE_ERROR_CODES = {
+  RATE_LIMIT: "rate_limit",
+  QUOTA_EXCEEDED: "quota_exceeded",
+  CONTEXT_LIMIT: "context_limit",
+  AUTH_ERROR: "auth_error",
+  SERVER_OVERLOADED: "server_overloaded",
+  REQUEST_ERROR: "request_error",
+  UNKNOWN: "unknown",
+} as const;
+
+export const FAILURE_ERROR_CODE_VALUES = Object.values(FAILURE_ERROR_CODES) as readonly string[];
+
+/** Upper bound for an optional retry hint; larger values are rejected. */
+export const MAX_RETRY_AFTER_SEC = 604_800;
+
+/** Durable last_failure remains visible across reconnects, then expires. */
+export const LAST_FAILURE_TTL_MS = 30 * 60 * 1000;
+
 export const TRANSIENT_DURATIONS_MS = {
   [MONITOR_STATUS.FINISH]: 5_000,
   [MONITOR_STATUS.ERROR]: 10_000,

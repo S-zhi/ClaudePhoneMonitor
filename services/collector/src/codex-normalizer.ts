@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import type { EventType, NormalizedHookEvent, SessionKind } from "./types.js";
+import type { EventType, FailureErrorCode, NormalizedHookEvent, SafeEventPayload, SessionKind } from "./types.js";
 import { safeSessionTitle } from "./normalize.js";
+import { mapCodexFailureCode, safeRetryAfterSec } from "./failure-codes.js";
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TURN_ID = SESSION_ID;
@@ -21,7 +22,7 @@ export type IgnoredCodexReason = "known_non_lifecycle" | "unknown_shape" | "unsa
 export type CodexLifecycleRecord =
   | { kind: "session_meta"; sessionHash: string; sessionKind: SessionKind }
   | { kind: "task_started"; sessionHash: string; turnHash: string; occurredAt: string; ordinal?: number }
-  | { kind: "task_complete"; sessionHash: string; turnHash: string; occurredAt: string; errorKind: "none" | "server_overloaded" | "unknown"; ordinal?: number }
+  | { kind: "task_complete"; sessionHash: string; turnHash: string; occurredAt: string; errorKind: "none" | FailureErrorCode; retryAfterSec?: number; ordinal?: number }
   | { kind: "turn_aborted"; sessionHash: string; turnHash?: string; occurredAt: string; ordinal?: number }
   | { kind: "ignored"; reason: IgnoredCodexReason; sessionHash?: string; ordinal?: number; invalidSessionMeta?: boolean };
 
@@ -148,12 +149,15 @@ export function parseCodexLifecycleLine(line: string, now = Date.now(), currentS
     return { kind: type, ...common };
   }
 
-  let errorKind: "none" | "server_overloaded" | "unknown" = "none";
+  let errorKind: "none" | FailureErrorCode = "none";
+  let retryAfterSec: number | undefined;
   if (Object.hasOwn(payload, "error") && payload.error !== null) {
     const error = record(payload.error);
-    errorKind = error?.codex_error_info === "server_overloaded" ? "server_overloaded" : "unknown";
+    // Only the typed enum is read. Message text, paths, and nested diagnostics are discarded.
+    errorKind = mapCodexFailureCode(error?.codex_error_info);
+    retryAfterSec = safeRetryAfterSec(error?.retry_after_sec) ?? safeRetryAfterSec(payload.retry_after_sec);
   }
-  return { kind: type, ...common, errorKind };
+  return { kind: type, ...common, errorKind, ...(retryAfterSec !== undefined ? { retryAfterSec } : {}) };
 }
 
 export function codexEvent(
@@ -164,6 +168,7 @@ export function codexEvent(
   sessionStarted = false,
   nativeTitle?: string,
   sessionKind?: SessionKind,
+  payload: SafeEventPayload = {},
 ): NormalizedHookEvent {
   return {
     event_type,
@@ -173,6 +178,6 @@ export function codexEvent(
     ...(["session_started", "task_started", "task_finished", "session_title_updated"].includes(event_type)
       ? { session_title: safeSessionTitle(nativeTitle) ?? `Codex ${sessionHash.slice(-6)}` } : {}),
     occurred_at,
-    payload: {},
+    payload,
   };
 }

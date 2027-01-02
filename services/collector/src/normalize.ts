@@ -7,6 +7,11 @@ import {
   type SafeEventPayload,
   type WaitingReason,
 } from "./types.js";
+import {
+  isFailureErrorCode,
+  mapClaudeFailureCode,
+  safeRetryAfterSec,
+} from "./failure-codes.js";
 
 /** Keys intentionally ignored even if they appear at the top level. */
 export const FORBIDDEN_KEYS = new Set([
@@ -182,6 +187,43 @@ function waitingReason(record: Record<string, unknown>, payload: Record<string, 
   return undefined;
 }
 
+/**
+ * First pass maps Claude StopFailure enums immediately and drops raw error text.
+ * Second pass preserves a previously verified allowlisted error_code.
+ */
+function failureMetadata(
+  record: Record<string, unknown>,
+  nestedPayload: Record<string, unknown>,
+  eventType: EventType,
+): { error_code?: SafeEventPayload["error_code"]; retry_after_sec?: number } {
+  const verified = isFailureErrorCode(nestedPayload.error_code)
+    ? nestedPayload.error_code
+    : isFailureErrorCode(record.error_code)
+      ? record.error_code
+      : undefined;
+  const retry =
+    safeRetryAfterSec(nestedPayload.retry_after_sec) ??
+    safeRetryAfterSec(record.retry_after_sec) ??
+    safeRetryAfterSec(record.retryAfterSec);
+  if (verified) {
+    return { error_code: verified, ...(retry !== undefined ? { retry_after_sec: retry } : {}) };
+  }
+  if (eventType !== "task_failed") return retry !== undefined ? { retry_after_sec: retry } : {};
+  const hook = getString(record, "hook_event_name", "hookEventName", "event", "name")
+    ?.toLowerCase().replace(/[\s_-]+/g, "");
+  // `error` is otherwise forbidden; only the StopFailure enum is read, never details or text.
+  if (hook === "stopfailure" || Object.hasOwn(record, "error")) {
+    return {
+      error_code: mapClaudeFailureCode(record.error),
+      ...(retry !== undefined ? { retry_after_sec: retry } : {}),
+    };
+  }
+  return {
+    error_code: "unknown",
+    ...(retry !== undefined ? { retry_after_sec: retry } : {}),
+  };
+}
+
 function deriveEventType(record: Record<string, unknown>): EventType | undefined {
   const direct = getString(record, "event_type", "eventType");
   if (direct && EVENT_TYPE_SET.has(direct)) return direct as EventType;
@@ -307,6 +349,11 @@ export function normalizeHookEvent(
   if (toolName) payload.tool_name = toolName;
   if (duration !== undefined) payload.duration_ms = duration;
   if (exitCode !== undefined) payload.exit_code = exitCode;
+  if (eventType === "task_failed" || eventType === "tool_failed") {
+    const failure = failureMetadata(record, nestedPayload, eventType);
+    if (failure.error_code) payload.error_code = failure.error_code;
+    if (failure.retry_after_sec !== undefined) payload.retry_after_sec = failure.retry_after_sec;
+  }
   if (eventType === "waiting") {
     const reason = interactionReason ?? waitingReason(record, nestedPayload, toolName);
     if (reason !== undefined) payload.reason = reason;

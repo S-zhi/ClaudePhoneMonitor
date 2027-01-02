@@ -199,8 +199,10 @@ The relay broadcasts one `snapshot` message per installation to subscribed Andro
 - `session_started` -> `idle`
 - `task_started`, `tool_started` -> `working`
 - `waiting` -> `waiting`
-- `tool_finished` -> `working`
-- `tool_failed`, `task_finished`, `task_failed`, `session_ended` -> `idle`
+- `tool_finished`, `tool_failed` -> `working`
+- `task_finished`, `task_failed`, `session_ended` -> `idle`
+
+`claude_state` remains `idle | working | waiting` so existing Android clients keep session rows. A durable optional `sessions[].last_failure` object records allowlisted `error_code`, optional `retry_after_sec`, `occurred_at`, `sequence`, and optional `task_id` after `task_failed`. `tool_failed` is only a transient error and does not write `last_failure`. Relay snapshots persist `last_failure` across reconnect until a new `task_started`/`tool_started`, session restart/end, or the 30-minute TTL. Ingress rejects `error_code` values outside `rate_limit | quota_exceeded | context_limit | auth_error | server_overloaded | request_error | unknown`.
 
 An Android connection subscribes to all installations by default. It can narrow the stream with:
 

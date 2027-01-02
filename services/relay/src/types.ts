@@ -24,6 +24,34 @@ export type AuthMode = "development" | "paired";
 export type ConnectionStatus = "online" | "stale" | "offline";
 export type ComputerState = ConnectionStatus;
 export type ClaudeState = "idle" | "working" | "waiting";
+export type FailureErrorCode =
+  | "rate_limit"
+  | "quota_exceeded"
+  | "context_limit"
+  | "auth_error"
+  | "server_overloaded"
+  | "request_error"
+  | "unknown";
+
+export const FAILURE_ERROR_CODES: readonly FailureErrorCode[] = [
+  "rate_limit",
+  "quota_exceeded",
+  "context_limit",
+  "auth_error",
+  "server_overloaded",
+  "request_error",
+  "unknown",
+];
+export const MAX_RETRY_AFTER_SEC = 604_800;
+export const LAST_FAILURE_TTL_MS = 30 * 60 * 1000;
+
+export interface LastFailure {
+  error_code: FailureErrorCode;
+  retry_after_sec?: number;
+  occurred_at: string;
+  sequence: number;
+  task_id?: string;
+}
 export type BlockingWaitingReason = "permission" | "question" | "approval" | "input";
 export type SequenceStatus = "initial" | "in_order" | "gap" | "out_of_order";
 export type EventAckStatus = "accepted" | "duplicate" | "rejected";
@@ -98,6 +126,7 @@ export interface SnapshotActivity {
 
 export interface SessionSummary {
   task_completed?: boolean;
+  last_failure?: LastFailure;
   session_kind?: SessionKind;
   session_id: string;
   title: string;
@@ -406,6 +435,14 @@ export interface TokenValidation {
 
 export function isEventType(value: unknown): value is EventType {
   return typeof value === "string" && (EVENT_TYPES as readonly string[]).includes(value);
+}
+
+export function isFailureErrorCode(value: unknown): value is FailureErrorCode {
+  return typeof value === "string" && (FAILURE_ERROR_CODES as readonly string[]).includes(value);
+}
+
+export function isRetryAfterSec(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_RETRY_AFTER_SEC;
 }
 
 export function isGateway(value: unknown): value is Gateway {

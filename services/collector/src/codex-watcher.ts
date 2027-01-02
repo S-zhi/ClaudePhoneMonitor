@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { codexEvent, nativeCodexThreadId, parseCodexLifecycleLine, type CodexLifecycleRecord } from "./codex-normalizer.js";
 import { CodexTitleReader } from "./codex-titles.js";
-import type { EventType, NormalizedHookEvent, SessionKind } from "./types.js";
+import type { EventType, NormalizedHookEvent, SafeEventPayload, SessionKind } from "./types.js";
 
 const CHECKPOINT_VERSION = 1;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
@@ -672,8 +672,12 @@ export class CodexSessionWatcher {
         }
       } else {
         state.sessionOpen = false;
-        if (!historical) await this.neutralClose(state, parsed.occurredAt,
-          parsed.errorKind === "server_overloaded" ? "task_failed" : "session_ended", parsed.turnHash);
+        if (!historical) {
+          await this.neutralClose(state, parsed.occurredAt, "task_failed", parsed.turnHash, {
+            error_code: parsed.errorKind,
+            ...(parsed.retryAfterSec !== undefined ? { retry_after_sec: parsed.retryAfterSec } : {}),
+          });
+        }
       }
     }
   }
@@ -782,9 +786,10 @@ export class CodexSessionWatcher {
     occurredAt: string,
     type: "task_failed" | "session_ended" = "session_ended",
     turnHash = state.currentTurnHash,
+    payload?: SafeEventPayload,
   ): Promise<void> {
     if (!state.reportedSession || !state.sessionHash) return;
-    await this.sendLifecycle(type, state.sessionHash, turnHash, occurredAt);
+    await this.sendLifecycle(type, state.sessionHash, turnHash, occurredAt, false, payload);
     state.reportedSession = false;
   }
 
@@ -839,13 +844,14 @@ export class CodexSessionWatcher {
 
   private async sendLifecycle(
     type: EventType, sessionHash: string, turnHash: string | undefined, occurredAt: string, sessionStarted = false,
+    payload?: SafeEventPayload,
   ): Promise<void> {
     const title = ["session_started", "task_started", "task_finished", "session_title_updated"].includes(type)
       ? await this.titles.lookup(sessionHash) : undefined;
     const states = [...this.states.values()].filter((state) => state.sessionHash === sessionHash);
     const kind: SessionKind | undefined = states.some((state) => state.sessionKind === "subagent")
       ? "subagent" : states.find((state) => state.sessionKind)?.sessionKind;
-    const event = codexEvent(type, sessionHash, turnHash, occurredAt, sessionStarted, title, kind);
+    const event = codexEvent(type, sessionHash, turnHash, occurredAt, sessionStarted, title, kind, payload ?? {});
     await this.emitEvent(event);
     if (event.session_title !== undefined) this.titleDigests.set(sessionHash, digest(event.session_title));
   }

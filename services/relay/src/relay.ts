@@ -26,7 +26,7 @@ import {
   type SubscribeMessage,
   type TokenValidation,
 } from "./types.js";
-import { isEventType, isGateway } from "./types.js";
+import { isEventType, isFailureErrorCode, isGateway, isRetryAfterSec } from "./types.js";
 import { parseApprovalPayload, RelayApprovals } from "./approvals.js";
 
 export interface RelayTransport {
@@ -221,6 +221,41 @@ function messageType(value: unknown): string | undefined {
 
 function isSafeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+const FAILURE_PAYLOAD_KEYS = {
+  tool_failed: ["tool_name", "error_code", "retry_after_sec", "duration_ms", "exit_code"],
+  task_failed: ["error_code", "retry_after_sec", "duration_ms", "exit_code"],
+} as const;
+
+/** Strict ingress check for failure metadata. Invalid enums reject the event. */
+function parseFailurePayload(
+  eventType: "tool_failed" | "task_failed",
+  payload: unknown,
+): Record<string, unknown> | undefined {
+  if (!isRecord(payload)) return undefined;
+  if (payload.error_code !== undefined && !isFailureErrorCode(payload.error_code)) return undefined;
+  if (payload.retry_after_sec !== undefined && !isRetryAfterSec(payload.retry_after_sec)) return undefined;
+  const allowed = FAILURE_PAYLOAD_KEYS[eventType];
+  if (Object.keys(payload).some((key) => !(allowed as readonly string[]).includes(key))) return undefined;
+  const next: Record<string, unknown> = {};
+  if (eventType === "tool_failed" && payload.tool_name !== undefined) {
+    if (typeof payload.tool_name !== "string" || !/^[A-Za-z][A-Za-z0-9_:-]{0,127}$/.test(payload.tool_name)) return undefined;
+    next.tool_name = payload.tool_name;
+  }
+  if (payload.error_code !== undefined) next.error_code = payload.error_code;
+  if (payload.retry_after_sec !== undefined) next.retry_after_sec = payload.retry_after_sec;
+  if (payload.duration_ms !== undefined) {
+    if (!isSafeCount(payload.duration_ms) || payload.duration_ms > 86_400_000) return undefined;
+    next.duration_ms = payload.duration_ms;
+  }
+  if (payload.exit_code !== undefined) {
+    if (typeof payload.exit_code !== "number" || !Number.isInteger(payload.exit_code) || payload.exit_code < -255 || payload.exit_code > 255) {
+      return undefined;
+    }
+    next.exit_code = payload.exit_code;
+  }
+  return next;
 }
 
 function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
@@ -1429,6 +1464,10 @@ export class Relay {
     if (eventType === "session_title_updated" && (
       !sessionTitle || !isRecord(message.payload) || Object.keys(message.payload).length !== 0
     )) return undefined;
+    const payload = eventType === "tool_failed" || eventType === "task_failed"
+      ? parseFailurePayload(eventType, message.payload)
+      : message.payload;
+    if (payload === undefined) return undefined;
     return {
       type: "event",
       schema_version: RELAY_SCHEMA_VERSION,
@@ -1441,7 +1480,7 @@ export class Relay {
       sequence,
       occurred_at: occurredAt,
       event_type: eventType,
-      payload: message.payload,
+      payload,
       ...(correlationId ? { correlation_id: correlationId } : {}),
     };
   }
