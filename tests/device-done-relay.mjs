@@ -14,7 +14,7 @@ const installationId = "issue27-device-fixture";
 const root = await mkdtemp(join(tmpdir(), "issue27-device-"));
 const logger = new JsonLogger({ sink: () => undefined });
 const { app, relay } = createRelayServer({ logger, config: {
-  host: "127.0.0.1", port: requestedPort, authMode: "paired", databasePath: join(root, "relay.sqlite"),
+  host: "127.0.0.1", port: requestedPort, authMode: "paired", bootstrapSecret: "bootstrap-secret-for-device-fixture-123456", databasePath: join(root, "relay.sqlite"),
   heartbeatIntervalMs: 1000, staleAfterMs: 120_000, offlineAfterMs: 240_000, bookkeepingIntervalMs: 1000,
 } });
 const phoneSockets = new Set();

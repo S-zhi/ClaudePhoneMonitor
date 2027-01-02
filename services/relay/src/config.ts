@@ -29,6 +29,9 @@ const DEFAULTS: RelayConfig = {
   authMode: "paired",
 };
 
+export const RELAY_CONFIG_FAIL_CLOSED_ERROR =
+  "RELAY_BOOTSTRAP_SECRET is required unless RELAY_AUTH_MODE=development is set for local development or tests";
+
 function positiveInteger(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") return fallback;
   const parsed = Number(value);
@@ -40,14 +43,24 @@ function nonEmpty(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function explicitDevelopmentOptIn(
+  env: NodeJS.ProcessEnv,
+  overrides: Partial<RelayConfig>,
+): boolean {
+  if (overrides.authMode === "development") return true;
+  return overrides.authMode === undefined && nonEmpty(env.RELAY_AUTH_MODE) === "development";
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   overrides: Partial<RelayConfig> = {},
 ): RelayConfig {
   const envBootstrapSecret = nonEmpty(env.RELAY_BOOTSTRAP_SECRET);
   const bootstrapSecret = envBootstrapSecret ?? nonEmpty(overrides.bootstrapSecret);
-  const requestedAuthMode =
-    overrides.authMode ?? (env.RELAY_AUTH_MODE === "paired" ? "paired" : "development");
+  if (!bootstrapSecret && !explicitDevelopmentOptIn(env, overrides)) {
+    throw new Error(RELAY_CONFIG_FAIL_CLOSED_ERROR);
+  }
+
   const config: RelayConfig = {
     ...DEFAULTS,
     host: env.RELAY_HOST?.trim() || DEFAULTS.host,
@@ -75,7 +88,7 @@ export function loadConfig(
       DEFAULTS.maxStoredEvents,
     ),
     pairingTtlMs: positiveInteger(env.RELAY_PAIRING_TTL_MS, DEFAULTS.pairingTtlMs),
-    authMode: bootstrapSecret ? "paired" : requestedAuthMode,
+    authMode: bootstrapSecret ? "paired" : "development",
     ...(bootstrapSecret ? { bootstrapSecret } : {}),
     ...(nonEmpty(env.RELAY_PUBLIC_URL) ?? nonEmpty(overrides.publicUrl)
       ? { publicUrl: nonEmpty(env.RELAY_PUBLIC_URL) ?? nonEmpty(overrides.publicUrl) }
@@ -94,6 +107,8 @@ export function loadConfig(
     config.authMode = "paired";
   } else if (config.bootstrapSecret) {
     config.authMode = "paired";
+  } else if (config.authMode !== "development") {
+    throw new Error(RELAY_CONFIG_FAIL_CLOSED_ERROR);
   }
 
   if (config.offlineAfterMs <= config.staleAfterMs) {
