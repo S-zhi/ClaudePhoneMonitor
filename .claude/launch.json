@@ -5,6 +5,7 @@
       "name": "relay-local",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "relay:dev"],
+      "env": { "RELAY_AUTH_MODE": "development" },
       "port": 8787,
       "url": "http://localhost:8787"
     },

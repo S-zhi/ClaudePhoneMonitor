@@ -75,7 +75,7 @@ scripts/start-lan-monitor.sh --no-approval-bridge
 | `RELAY_HOST` | `0.0.0.0` | Relay HTTP/WebSocket 监听地址 |
 | `RELAY_PORT` / `PORT` | `8787` | Relay 端口 |
 | `RELAY_PUBLIC_URL` | unset（Relay 默认） | 写入 QR 的 Mac 局域网 HTTP 地址；启动脚本未设置时自动填充 |
-| `RELAY_BOOTSTRAP_SECRET` | 未设置 | 创建真实配对所需的 bearer；不要提交到仓库 |
+| `RELAY_BOOTSTRAP_SECRET` | 未设置 | 启动 Relay 和创建真实配对所需；不要提交到仓库。本地测试可显式设置 `RELAY_AUTH_MODE=development` |
 | `RELAY_DB_PATH` | unset（Relay 默认） | SQLite 路径；启动脚本未设置时回退到 `~/.claude-phone-monitor/relay.sqlite`，手动启动时应显式设置 |
 | `CLAUDE_PHONE_MONITOR_HOME` | `~/.claude-phone-monitor` | pairing、日志、Usage 偏好和本地状态目录 |
 | `COLLECTOR_WATCH_CODEX` | `0` | 当前启动是否只读监听 Codex sessions |

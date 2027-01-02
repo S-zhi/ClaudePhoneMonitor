@@ -9,7 +9,7 @@
     "start": "node dist/src/index.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test test/*.test.ts"
+    "test": "RELAY_AUTH_MODE=development tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.2.0",

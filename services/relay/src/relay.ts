@@ -783,6 +783,14 @@ export class Relay {
     return validation?.role === "collector" && validation.installation_id === installationId;
   }
 
+  validateDeviceToken(token: string): TokenValidation | undefined {
+    const now = this.now().toISOString();
+    return (
+      this.repository.validateToken(token, "android", now) ??
+      this.repository.validateToken(token, "collector", now)
+    );
+  }
+
   getPairing(pairingId: string): PairingStatus | undefined {
     const record = this.repository.getPairing(pairingId, this.now().toISOString());
     if (!record) return undefined;

@@ -8,10 +8,10 @@ Use Node.js 24.13.0 (pinned in the root `.node-version`); see [CI and local repr
 
 ```bash
 npm ci
-npm run dev
+RELAY_BOOTSTRAP_SECRET='replace-with-a-long-url-safe-secret' npm run dev
 ```
 
-The default listener is `0.0.0.0:8787`.
+The default listener is `0.0.0.0:8787`. Relay refuses to start unless `RELAY_BOOTSTRAP_SECRET` is set. Local tests may opt into unauthenticated development mode with `RELAY_AUTH_MODE=development`.
 
 `npm start` runs compiled output, so build first:
 
@@ -34,8 +34,8 @@ Environment variables:
 | `RELAY_HOST` | `0.0.0.0` | HTTP/WebSocket bind host |
 | `RELAY_PORT` or `PORT` | `8787` | HTTP/WebSocket bind port |
 | `RELAY_PUBLIC_URL` | unset | LAN HTTP/WS base URL placed into pairing QR |
-| `RELAY_AUTH_MODE` | `development` | Use `paired` for token enforcement; a bootstrap secret forces paired mode |
-| `RELAY_BOOTSTRAP_SECRET` | unset | Required bearer for creating a real pairing; use 24+ URL-safe characters |
+| `RELAY_AUTH_MODE` | unset | Relay starts in paired mode when `RELAY_BOOTSTRAP_SECRET` is set. Set `development` only for explicit local tests |
+| `RELAY_BOOTSTRAP_SECRET` | unset | Required to start Relay, except when `RELAY_AUTH_MODE=development` is set for local tests; also the bearer for creating a real pairing. Use 24+ URL-safe characters |
 | `RELAY_DB_PATH` | unset | SQLite file path; unset uses in-memory storage for tests/development |
 | `RELAY_STALE_AFTER_MS` | `15000` | Time without a collector heartbeat before `stale` |
 | `RELAY_OFFLINE_AFTER_MS` | `60000` | Time without a collector heartbeat before `offline` |
@@ -51,8 +51,8 @@ Environment variables:
 - `GET /healthz` reports the selected auth mode and storage kind.
 - `GET /health` redirects to `/healthz`.
 - `GET /readyz` returns readiness and connection counters.
-- `GET /v1/snapshot` returns `{ "schema_version": 1, "snapshots": [...] }`.
-- `GET /v1/snapshot?installation_id=<id>` limits the response to one installation.
+- `GET /v1/snapshot` requires `Authorization: Bearer <token>` in every auth mode. Android or collector device tokens receive only the snapshot for that token's `installation_id`. A mismatched `installation_id` query returns `403`. Missing or invalid tokens return `401`.
+- `GET /v1/snapshot?installation_id=<id>` is required when authorizing with `RELAY_BOOTSTRAP_SECRET`. Bootstrap access never returns an unscoped multi-installation dump.
 - `POST /v1/pairing` creates a pairing only when `RELAY_BOOTSTRAP_SECRET` is configured and the request has `Authorization: Bearer <secret>`. Body:
 
 ```json
@@ -264,4 +264,4 @@ A missing target produces an `error` with `target_not_found`. If the target does
 
 Logs are newline-delimited JSON. The logger omits or sanitizes authorization tokens, API keys, pairing values, secrets, payloads, raw content, prompts, transcript fields, and bearer-like strings. Event logs contain only event type, sequence metadata, gateway, and duplicate status; raw event payloads and user text are never logged. Event payloads are also redacted before the repository stores them or the relay broadcasts them. HTTP logs record only the URL path, never query strings.
 
-The development auth mode remains available for local tests only (`RELAY_AUTH_MODE=development` without a bootstrap secret). A real LAN install must set `RELAY_BOOTSTRAP_SECRET` and `RELAY_DB_PATH`, then use the one-time pairing flow. `ws://` is trusted-LAN-only; use encrypted transport and a certificate trust plan for any wider network.
+Relay fails closed at startup: omitting `RELAY_BOOTSTRAP_SECRET` throws a configuration error instead of falling back to unauthenticated development mode. Development auth remains available for local tests only when `RELAY_AUTH_MODE=development` is set explicitly. Even in development mode, `GET /v1/snapshot` still requires a device bearer token and returns only that token's installation. A real LAN install must set `RELAY_BOOTSTRAP_SECRET` and `RELAY_DB_PATH`, then use the one-time pairing flow. `ws://` is trusted-LAN-only; use encrypted transport and a certificate trust plan for any wider network.
