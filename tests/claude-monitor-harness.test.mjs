@@ -95,9 +95,32 @@ test("collector startup adopts an already-working Claude session into the relay 
         ? snapshot : undefined;
     });
     assert.equal(working.claude_state, "working");
-    const wire = JSON.stringify({ snapshots, events: relay.repository.listEventsAfter(installationId, -1) });
+    const unauthenticated = await fetch(`http://127.0.0.1:${address.port}/v1/snapshot?installation_id=${encodeURIComponent(installationId)}`);
+    assert.equal(unauthenticated.status, 401);
+    const pairingResponse = await fetch(`http://127.0.0.1:${address.port}/v1/pairing`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ installation_id: installationId, relay_url: `http://127.0.0.1:${address.port}` }),
+    });
+    assert.equal(pairingResponse.status, 201);
+    const pairing = await pairingResponse.json();
+    const claimedResponse = await fetch(`http://127.0.0.1:${address.port}/v1/pairing/${pairing.pairing_id}/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: pairing.code, device_name: "claude-adopt-http" }),
+    });
+    assert.equal(claimedResponse.status, 200);
+    const claimed = await claimedResponse.json();
+    const authorized = await fetch(`http://127.0.0.1:${address.port}/v1/snapshot?installation_id=${encodeURIComponent(installationId)}`, {
+      headers: { authorization: `Bearer ${claimed.android_token}` },
+    });
+    assert.equal(authorized.status, 200);
+    const authorizedBody = await authorized.json();
+    assert.equal(authorizedBody.snapshots?.[0]?.sessions?.some((session) => session.session_id === sessionId && session.claude_state === "working"), true);
+    const wire = JSON.stringify({ snapshots, authorizedBody, events: relay.repository.listEventsAfter(installationId, -1) });
     assert.equal(wire.includes(PRIVATE), false);
     assert.equal(wire.includes("/Users/alice/secret"), false);
+    assert.equal(wire.includes(claimed.android_token), false);
 
     phone.close();
     const resumed = [];

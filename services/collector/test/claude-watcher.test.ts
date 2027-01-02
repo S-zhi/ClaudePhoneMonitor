@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { parseClaudeLifecycleLine, reduceClaudeLifecycle } from "../src/claude-normalizer.ts";
+import { claudeEvent, parseClaudeLifecycleLine, reduceClaudeLifecycle } from "../src/claude-normalizer.ts";
+import { normalizeHookEvent } from "../src/normalize.ts";
 import { ClaudeSessionWatcher, type ClaudeWatcherOptions } from "../src/claude-watcher.ts";
 import { SessionActivityIndex } from "../src/session-sync.ts";
 import type { NormalizedHookEvent } from "../src/types.ts";
@@ -107,6 +109,52 @@ test("Claude transcript parser keeps only allowlisted lifecycle metadata", () =>
   }
 });
 
+test("MCP tool names collapse to mcp and never appear on the wire", () => {
+  const raw = "mcp__secret_server__secret_tool";
+  const parsed = parseClaudeLifecycleLine(JSON.stringify({
+    type: "assistant",
+    sessionId: SESSION,
+    promptId: PROMPT,
+    timestamp: new Date().toISOString(),
+    message: {
+      role: "assistant",
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "toolu_mcp", name: raw, input: { token: PRIVATE } }],
+    },
+  }));
+  assert.equal(parsed?.kind, "working");
+  assert.equal(parsed?.toolName, "mcp");
+  const projection = reduceClaudeLifecycle(undefined, parsed!);
+  const event = claudeEvent("waiting", { ...projection!, waitingReason: "permission", toolName: parsed?.toolName }, parsed!.occurredAt);
+  const wire = JSON.stringify([parsed, projection, event]);
+  assert.equal(wire.includes(raw), false);
+  assert.equal(wire.includes("secret_server"), false);
+  assert.equal(wire.includes("secret_tool"), false);
+  assert.equal(event.payload.tool_name, "mcp");
+});
+
+test("Claude transcript IDs escape the reserved codex namespace like hook normalization", () => {
+  const collidingSession = "codex:sess:source-value";
+  const collidingTask = "codex:turn:task-value";
+  const parsed = parseClaudeLifecycleLine(JSON.stringify({
+    type: "user",
+    sessionId: collidingSession,
+    promptId: collidingTask,
+    timestamp: new Date().toISOString(),
+    message: { role: "user", content: PRIVATE },
+  }));
+  const hook = normalizeHookEvent({
+    hook_event_name: "UserPromptSubmit",
+    session_id: collidingSession,
+    task_id: collidingTask,
+  });
+  const hash = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+  assert.equal(parsed?.sessionId, `claude:session:${hash(collidingSession)}`);
+  assert.equal(parsed?.taskId, `claude:task:${hash(collidingTask)}`);
+  assert.equal(parsed?.sessionId, hook?.session_id);
+  assert.equal(parsed?.taskId, hook?.task_id);
+});
+
 test("startup adopts a previously started working session from a tail snapshot", async (t) => {
   const f = await fixture(t);
   const file = path.join(f.projectsRoot, "demo", `${SESSION}.jsonl`);
@@ -187,6 +235,9 @@ test("hook activity suppresses duplicate watcher adoption for the same live task
   index.note({ event_type: "session_started", session_id: SESSION, occurred_at: new Date().toISOString(), payload: {} });
   index.note({ event_type: "task_started", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} });
   assert.equal(index.shouldEmitFromWatcher({ event_type: "session_started", session_id: SESSION, occurred_at: new Date().toISOString(), payload: {} }), false);
+  assert.equal(index.shouldEmitFromWatcher({ event_type: "task_started", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} }), false);
+  assert.equal(index.shouldEmitFromWatcher({ event_type: "task_finished", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} }), true);
+  index.note({ event_type: "tool_failed", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} });
   assert.equal(index.shouldEmitFromWatcher({ event_type: "task_started", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} }), false);
   assert.equal(index.shouldEmitFromWatcher({ event_type: "task_finished", session_id: SESSION, task_id: PROMPT, occurred_at: new Date().toISOString(), payload: {} }), true);
 });

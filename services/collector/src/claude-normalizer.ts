@@ -1,4 +1,4 @@
-import { isSafeIdentifier, nativeInteractionReason } from "./normalize.js";
+import { escapeClaudeIdentifier, isSafeIdentifier, nativeInteractionReason, normalizeToolName } from "./normalize.js";
 import type { EventType, NormalizedHookEvent, SessionKind, WaitingReason } from "./types.js";
 
 const MAX_TIMESTAMP_SKEW_MS = 366 * 24 * 60 * 60 * 1000;
@@ -49,7 +49,8 @@ function blockTypes(blocks: Array<Record<string, unknown>>): Set<string> {
 function firstToolName(blocks: Array<Record<string, unknown>>): string | undefined {
   for (const block of blocks) {
     if (block.type !== "tool_use" && block.type !== "server_tool_use") continue;
-    if (typeof block.name === "string" && /^[A-Za-z][A-Za-z0-9_:-]{0,127}$/.test(block.name)) return block.name;
+    const toolName = normalizeToolName(block.name);
+    if (toolName) return toolName;
   }
   return undefined;
 }
@@ -75,9 +76,15 @@ export function parseClaudeLifecycleLine(line: string, nowMs = Date.now()): Clau
   if (!isRecord(parsed) || typeof parsed.type !== "string") return null;
 
   const occurredAt = timestamp(parsed.timestamp, nowMs);
-  const sessionId = isSafeIdentifier(parsed.sessionId) ? parsed.sessionId : undefined;
-  const taskId = isSafeIdentifier(parsed.promptId) ? parsed.promptId
-    : isSafeIdentifier(parsed.prompt_id) ? parsed.prompt_id : undefined;
+  const sessionId = escapeClaudeIdentifier(
+    isSafeIdentifier(parsed.sessionId) ? parsed.sessionId : undefined,
+    "session",
+  );
+  const taskId = escapeClaudeIdentifier(
+    isSafeIdentifier(parsed.promptId) ? parsed.promptId
+      : isSafeIdentifier(parsed.prompt_id) ? parsed.prompt_id : undefined,
+    "task",
+  );
   const sessionKind: SessionKind | undefined = parsed.isSidechain === true ? "subagent" : undefined;
   const message = isRecord(parsed.message) ? parsed.message : undefined;
   const blocks = contentBlocks(message);

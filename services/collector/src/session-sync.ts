@@ -24,6 +24,7 @@ export class SessionActivityIndex {
       case "task_started":
       case "tool_started":
       case "tool_finished":
+      case "tool_failed":
         this.sessions.set(event.session_id, { state: previous?.state === "waiting" && event.event_type !== "task_started" ? "waiting" : "working", taskId: event.task_id ?? previous?.taskId });
         return;
       case "waiting":
@@ -31,7 +32,6 @@ export class SessionActivityIndex {
         return;
       case "task_finished":
       case "task_failed":
-      case "tool_failed":
         this.sessions.set(event.session_id, { state: "idle", taskId: event.task_id ?? previous?.taskId });
         return;
       case "session_ended":
