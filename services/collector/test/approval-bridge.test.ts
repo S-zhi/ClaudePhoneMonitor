@@ -46,7 +46,7 @@ async function fixture(holdMs?: number) {
   let runtime = await createCollectorRuntime({
     dataDir: directory, socketPath: join(directory, "c.sock"), installationId,
     relayUrl: `${origin}/ws/collector`, relayToken: pairing.collector_token,
-    approvalBridge: true, approvalHoldMs: holdMs, watchCodex: false, watchUsage: false,
+    approvalBridge: true, approvalHoldMs: holdMs, watchCodex: false, watchClaude: false, watchUsage: false,
   });
   await until(() => runtime.relay?.approvalAvailable());
   const snapshot = () => server.relay.snapshot(installationId);
@@ -61,7 +61,7 @@ async function fixture(holdMs?: number) {
     async restartCollector() {
       await runtime.stop();
       runtime = await createCollectorRuntime({ dataDir: directory, socketPath: join(directory, "c.sock"), installationId,
-        relayUrl: `${origin}/ws/collector`, relayToken: pairing.collector_token, approvalBridge: true, watchCodex: false, watchUsage: false });
+        relayUrl: `${origin}/ws/collector`, relayToken: pairing.collector_token, approvalBridge: true, watchCodex: false, watchClaude: false, watchUsage: false });
       await until(() => runtime.relay?.approvalAvailable());
     },
     async close() {

@@ -915,3 +915,23 @@ test("late classification hides prior completion and replay without changing act
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("replayed session_started does not clobber an already working adopted session", () => {
+  for (const repository of [new InMemoryRelayRepository()]) {
+    const now = "2026-10-02T00:00:00.000Z";
+    repository.recordEvent(event({ event_id: "adopt-start", event_type: "session_started", sequence: 1, payload: {} }), now);
+    repository.recordEvent(event({ event_id: "adopt-task", event_type: "task_started", sequence: 2, task_id: "task-live", payload: {} }), now);
+    const working = repository.getInstallationState("install-1", now);
+    assert.equal(working?.claude_state, "working");
+    repository.recordEvent(event({ event_id: "late-session-start", event_type: "session_started", sequence: 3, payload: {} }), now);
+    const afterReplay = repository.getInstallationState("install-1", now);
+    assert.equal(afterReplay?.claude_state, "working");
+    assert.equal(afterReplay?.sessions?.[0]?.session_id, "session-1");
+    assert.equal(afterReplay?.sessions?.length, 1);
+    repository.recordEvent(event({ event_id: "same-task-again", event_type: "task_started", sequence: 4, task_id: "task-live", payload: {} }), now);
+    const afterDuplicateStart = repository.getInstallationState("install-1", now);
+    assert.equal(afterDuplicateStart?.claude_state, "working");
+    assert.equal(afterDuplicateStart?.running_count, 1);
+    assert.equal(afterDuplicateStart?.sessions?.length, 1);
+  }
+});

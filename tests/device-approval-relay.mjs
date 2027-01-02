@@ -314,7 +314,7 @@ try {
   token = relay.claimPairingResult(pairing.pairing_id, pairing.code, "isolated device fixture").android_token;
   runtime = await createCollectorRuntime({ dataDir: join(root, "collector"), socketPath, installationId,
     relayUrl: `${wsOrigin()}/ws/collector`, relayToken: pairing.collector_token, approvalBridge: true,
-    approvalHoldMs: 10 * 60_000, watchCodex: false, watchUsage: false });
+    approvalHoldMs: 10 * 60_000, watchCodex: false, watchClaude: false, watchUsage: false });
   const receive = runtime.relay.handleServerMessage.bind(runtime.relay);
   runtime.relay.handleServerMessage = async (event) => {
     try {

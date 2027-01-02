@@ -24,7 +24,7 @@ A trusted-LAN phone monitor for Claude Code. Claude Hooks on macOS send allowlis
 
 - One-time QR pairing and role-scoped tokens. Collector and Android use different tokens, while the Relay persists pairing, event sequence, snapshot, and resume state.
 - A real Android client built with Kotlin and Jetpack Compose. Tokens are stored in Android Keystore and snapshots/events arrive over WebSocket; Mock/Demo controls are not included.
-- Local macOS collection. Hooks hand data to the Collector over a Unix socket; the default telemetry path is fail-open and supports an outbox, reconnects, heartbeats, and launchd installation.
+- Local macOS collection. Hooks hand data to the Collector over a Unix socket; the default telemetry path is fail-open. On startup the Collector also adopts Claude sessions that were already working. It supports an outbox, reconnects, heartbeats, and launchd installation.
 - Opt-in extensions. `--watch-codex` reads Codex lifecycle data, `--watch-usage` aggregates local Claude/Codex usage, and `--approval-bridge` enables the Claude `PermissionRequest` phone decision path.
 
 ## Quick Start

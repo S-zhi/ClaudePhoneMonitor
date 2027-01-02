@@ -82,6 +82,7 @@ async function runSharedDaemonRelayCase(t, storageKind) {
       relayUrl: `ws://127.0.0.1:${address.port}/ws/collector`,
       installationId,
       watchCodex: true,
+      watchClaude: false,
       sessionsRoot,
       checkpointFile: join(dataDir, "codex-checkpoint.json"),
     });
@@ -290,7 +291,7 @@ for (const storageKind of ["memory", "sqlite"]) {
       runtime = await createCollectorRuntime({
         dataDir, socketPath: join(root, "collector.sock"),
         relayUrl: `ws://127.0.0.1:${port}/ws/collector`, installationId,
-        watchCodex: true, sessionsRoot, checkpointFile: join(dataDir, "codex-checkpoint.json"),
+        watchCodex: true, watchClaude: false, sessionsRoot, checkpointFile: join(dataDir, "codex-checkpoint.json"),
       });
     }
     async function stopServices() {

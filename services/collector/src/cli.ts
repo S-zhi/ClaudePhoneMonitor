@@ -19,6 +19,12 @@ import {
 } from "./codex-watcher.js";
 import type { EventEnvelope, RelayOutboundMessage } from "./types.js";
 import { startUsageWatcher, UsageWatcherStartError, type UsageWatcherHandle } from "./usage-watcher.js";
+import {
+  ClaudeWatcherStartError,
+  startClaudeWatcher,
+  type ClaudeWatcherHandle,
+} from "./claude-watcher.js";
+import { SessionActivityIndex } from "./session-sync.js";
 
 const DEFAULT_DATA_DIR = join(homedir(), ".claude-phone-monitor");
 const DEFAULT_SOCKET_PATH = join(DEFAULT_DATA_DIR, "collector.sock");
@@ -27,6 +33,7 @@ interface ParsedArgs {
   mode?: "event" | "collector";
   socketPath?: string;
   watchCodex?: boolean;
+  watchClaude?: boolean;
   watchUsage?: boolean;
   codexMetadataRoot?: string;
   codexIpcSocket?: string;
@@ -45,6 +52,8 @@ function parseArgs(argv: string[]): ParsedArgs {
     else if (arg === "--codex-ipc-socket") parsed.codexIpcSocket = argv[++index];
     else if (arg === "--watch-codex") parsed.watchCodex = true;
     else if (arg === "--no-watch-codex") parsed.watchCodex = false;
+    else if (arg === "--watch-claude") parsed.watchClaude = true;
+    else if (arg === "--no-watch-claude") parsed.watchClaude = false;
     else if (arg === "--watch-usage") parsed.watchUsage = true;
     else if (arg === "--no-watch-usage") parsed.watchUsage = false;
     else if (arg === "--approval-bridge") parsed.approvalBridge = true;
@@ -60,6 +69,7 @@ export interface CollectorRuntime {
   socket: UnixSocketIngestor;
   relay?: RelayClient;
   codexWatcher?: CodexWatcherHandle;
+  claudeWatcher?: ClaudeWatcherHandle;
   codexApprovals?: CodexApprovalObserver;
   usageWatcher?: UsageWatcherHandle;
   approvalBridge: ApprovalBridge;
@@ -74,7 +84,9 @@ export interface CollectorRuntimeOptions {
   relayToken?: string;
   installationId?: string;
   watchCodex?: boolean;
+  watchClaude?: boolean;
   sessionsRoot?: string;
+  claudeCheckpointFile?: string;
   codexMetadataRoot?: string;
   codexIpcSocket?: string;
   checkpointFile?: string;
@@ -101,6 +113,7 @@ export async function createCollectorRuntime(
     validInstallationId(options.installationId ?? env.COLLECTOR_INSTALLATION_ID) ?? (await identity.get());
   const outbox = new FileOutbox<RelayOutboundMessage>(outboxFilePath(dataDir));
   const collector = new Collector({ installationId, sequence, outbox });
+  const sessionIndex = new SessionActivityIndex();
   let bridge: ApprovalBridge;
   let codexApprovals: CodexApprovalObserver | undefined;
 
@@ -136,7 +149,16 @@ export async function createCollectorRuntime(
       // Re-normalize at the daemon boundary. The socket is local, but another
       // local process must not be able to smuggle prompt/tool output into the
       // durable queue by pretending to be the hook adapter.
-      await collector.ingestHook(message);
+      const envelope = await collector.ingestHook(message);
+      if (envelope) {
+        sessionIndex.note({
+          event_type: envelope.event_type,
+          session_id: envelope.session_id,
+          ...(envelope.task_id ? { task_id: envelope.task_id } : {}),
+          occurred_at: envelope.occurred_at,
+          payload: envelope.payload,
+        });
+      }
       await relay?.flushPending();
     },
   });
@@ -181,6 +203,28 @@ export async function createCollectorRuntime(
     codexApprovals.start();
   }
 
+  let claudeWatcher: ClaudeWatcherHandle | undefined;
+  const watchClaude = options.watchClaude ?? env.COLLECTOR_WATCH_CLAUDE !== "0";
+  const claudeProjectsRoot = options.claudeProjectsRoot ?? env.COLLECTOR_CLAUDE_PROJECTS_DIR ?? join(homedir(), ".claude", "projects");
+  if (watchClaude) {
+    try {
+      claudeWatcher = await startClaudeWatcher({
+        projectsRoot: claudeProjectsRoot,
+        checkpointFile: options.claudeCheckpointFile ?? join(dataDir, "claude-checkpoint.json"),
+        emit: async (event) => {
+          if (!sessionIndex.shouldEmitFromWatcher(event)) return;
+          await collector.ingestNormalized(event);
+          sessionIndex.note(event);
+          try { await relay?.flushPending(); } catch { /* Durable outbox will retry on reconnect. */ }
+        },
+      });
+    } catch (error) {
+      claudeWatcher = undefined;
+      const code = error instanceof ClaudeWatcherStartError ? error.code : "claude_watch_start_failed";
+      stderr.write(`${code}\n`);
+    }
+  }
+
   let usageWatcher: UsageWatcherHandle | undefined;
   const watchUsage = options.watchUsage ?? env.COLLECTOR_WATCH_USAGE === "1";
   if (watchUsage) {
@@ -211,10 +255,12 @@ export async function createCollectorRuntime(
     socket,
     relay,
     codexWatcher,
+    claudeWatcher,
     codexApprovals,
     usageWatcher,
     approvalBridge: bridge,
     async stop() {
+      await claudeWatcher?.stop();
       await codexApprovals?.stop();
       await codexWatcher?.stop();
       await usageWatcher?.stop();
@@ -230,13 +276,15 @@ export async function createCollectorRuntime(
 export async function runCollector(options: CollectorRuntimeOptions = {}): Promise<void> {
   const runtime = await createCollectorRuntime(options);
   let diagnosticSignature = "";
-  const diagnosticsTimer = runtime.codexWatcher || runtime.usageWatcher
+  const diagnosticsTimer = runtime.codexWatcher || runtime.claudeWatcher || runtime.usageWatcher
     ? setInterval(() => {
         const codexDiagnostics = runtime.codexWatcher?.getDiagnostics();
         const usageDiagnostics = runtime.usageWatcher?.getDiagnostics();
+        const claudeDiagnostics = runtime.claudeWatcher?.getDiagnostics();
         const summary = {
           codes: [
             ...(codexDiagnostics?.codes.filter((code) => /^codex_[a-z_]+$/.test(code)) ?? []),
+            ...(claudeDiagnostics?.codes.filter((code) => /^claude_[a-z_]+$/.test(code)) ?? []),
             ...(usageDiagnostics?.codes ?? []),
             ...(runtime.codexApprovals?.getDiagnostics().codes ?? []),
           ],
@@ -270,6 +318,8 @@ export function helpText(): string {
     "claude-phone-monitor-collector",
     "  --event       Read one Claude hook JSON event from stdin and send it to the local Unix socket.",
     "  --collector   Run the local socket collector and optional WebSocket relay daemon.",
+    "  --watch-claude Adopt already-running Claude sessions from local transcripts (read-only; default on).",
+    "  --no-watch-claude Disable Claude transcript adoption even when COLLECTOR_WATCH_CLAUDE is unset.",
     "  --watch-codex Watch Codex JSONL lifecycle and existing desktop IPC pending approvals (read-only; no Codex config or hooks are changed).",
     "  --codex-ipc-socket PATH Override the existing desktop IPC socket (COLLECTOR_CODEX_IPC_SOCKET).",
     "  --codex-metadata-root PATH Read native Codex titles from this root (default: parent of the configured sessions directory; COLLECTOR_CODEX_METADATA_DIR).",
@@ -297,7 +347,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (args.mode === "collector") {
-    await runCollector({ socketPath: args.socketPath, watchCodex: args.watchCodex, watchUsage: args.watchUsage, codexMetadataRoot: args.codexMetadataRoot, codexIpcSocket: args.codexIpcSocket, approvalBridge: args.approvalBridge });
+    await runCollector({ socketPath: args.socketPath, watchCodex: args.watchCodex, watchClaude: args.watchClaude, watchUsage: args.watchUsage, codexMetadataRoot: args.codexMetadataRoot, codexIpcSocket: args.codexIpcSocket, approvalBridge: args.approvalBridge });
     return 0;
   }
   process.stdout.write(`${helpText()}\n`);

@@ -112,7 +112,7 @@ async function fixture() {
   await until(() => messages.some((message) => message.type === "hello_ack" && message.accepted));
   const runtime = await createCollectorRuntime({ dataDir: join(directory, "collector"), socketPath: join(directory, "collector.sock"),
     installationId, relayUrl: `${origin}/ws/collector`, relayToken: pairing.collector_token, watchCodex: true,
-    sessionsRoot, codexMetadataRoot: directory, codexIpcSocket: socketPath, watchUsage: false, approvalBridge: false });
+    sessionsRoot, codexMetadataRoot: directory, codexIpcSocket: socketPath, watchClaude: false, watchUsage: false, approvalBridge: false });
   await until(() => nativeMethods.includes("thread-stream-following-changed"));
   await until(() => runtime.relay?.approvalAvailable());
   return { directory, runtime, server, repository, messages, logs, phone, installationId, nativeMethods, followingChanges,

@@ -24,7 +24,7 @@
 
 - 一次性 QR 配对和角色令牌：Collector 与 Android 使用不同令牌，Relay 持久化配对、事件序号、快照和 resume 状态。
 - Android 真实模式：Kotlin + Jetpack Compose 横屏客户端，令牌存入 Android Keystore，通过 WebSocket 接收 snapshot/event；当前不包含 Mock/Demo 客户端。
-- macOS 本地采集：Hook 经 Unix Socket 交给 Collector，默认 fail-open；Collector 支持 outbox、重连、心跳和 launchd 安装。
+- macOS 本地采集：Hook 经 Unix Socket 交给 Collector，默认 fail-open；启动时会从本机 Claude transcript 接管已经在工作的 Session。Collector 支持 outbox、重连、心跳和 launchd 安装。
 - 可选扩展：`--watch-codex` 只读观察本机 Codex 生命周期，`--watch-usage` 汇总本机 Claude/Codex 用量，`--approval-bridge` 才启用 Claude `PermissionRequest` 的手机决策入口。
 
 ## 快速开始

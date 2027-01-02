@@ -100,7 +100,7 @@ function safeIdentifier(value: unknown): string | undefined {
   return value;
 }
 
-function escapeClaudeIdentifier(value: string | undefined, kind: "session" | "task"): string | undefined {
+export function escapeClaudeIdentifier(value: string | undefined, kind: "session" | "task"): string | undefined {
   if (!value?.startsWith(CODEX_ID_PREFIX)) return value;
   const digest = createHash("sha256").update(value, "utf8").digest("hex");
   return `claude:${kind}:${digest}`;
@@ -153,7 +153,7 @@ function safeOccurredAt(record: Record<string, unknown>, now: Date): string {
   return parsed.toISOString();
 }
 
-function normalizeToolName(value: unknown): string | undefined {
+export function normalizeToolName(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const canonical = SAFE_TOOL_NAMES.get(value.toLowerCase());
   if (canonical) return canonical;

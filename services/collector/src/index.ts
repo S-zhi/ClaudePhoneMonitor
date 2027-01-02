@@ -11,3 +11,6 @@ export * from "./approval.js";
 export * from "./codex-normalizer.js";
 export * from "./codex-watcher.js";
 export * from "./codex-approvals.js";
+export * from "./claude-normalizer.js";
+export * from "./claude-watcher.js";
+export * from "./session-sync.js";
